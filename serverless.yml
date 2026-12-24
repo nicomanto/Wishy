@@ -18,9 +18,6 @@ functions:
     timeout: 5        # hard stop for slow / abused requests
     memorySize: 512   # keep costs predictable
     events:
-      #- http:
-      #   path: /categories
-      #    method: ANY
       - http:
           path: /wishes
           method: GET

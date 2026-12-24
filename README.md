@@ -1,57 +1,87 @@
 # Wishy
-Portal to manage wish list
 
-## Introduction
-This project create different aws lambda endpoints in order to manage a wish list. For example create the main wish list page with wishes list grouped by categories
+Wishy is a multi-user wishlist app written in Go. Each user can organize wishes by category, set priorities, and choose which wishes appear on their public list. Visitors can filter the list in their browser or download the full public list as a PDF.
 
-## Technology
-- [Go](https://go.dev/)
-- [AWS Lambda](https://docs.aws.amazon.com/lambda/latest/dg/welcome.html)
-- [AWS API Gateway](https://docs.aws.amazon.com/apigateway/latest/developerguide/welcome.html)
-- [MongoDB](https://www.mongodb.com/docs/)
-- [Serverless](https://www.serverless.com/framework/docs)
+## Using Wishy
 
-## Deploy
-This project deploy over an AWS account (specified by credential stored in github secret variables) by a github action supported by Serverless framework
+1. Sign in at `/manage` with an existing account.
+2. Create a category, then add a wish. Clear **Show on public wishlist** to keep it hidden.
+3. Select **View list** to open the public page. Anyone with the link can see the active wishes and download the PDF.
 
-## Request handling
-`main.go` connects to MongoDB and routes each API Gateway request to the controller for its endpoint:
+Use **Categories** in the management page to rename or delete a category. Move or delete all its wishes first, including hidden ones. The editors require JavaScript.
 
-- `/manage` is handled by `controllers.HandleManagement`. The controller dispatches `GET` and `POST` requests, handles sign-in and sign-out, renders the management page, and routes form actions.
-- `/wishes` and `/wishes/pdf` are handled by the wishlist page controllers in `controllers/wishes.go`.
+## HTTP routes
 
-Management form actions are dispatched internally to category and wish operations in `controllers/management.go`. Each operation validates its form values and scopes database changes to the signed-in user's ID. The HTML page is defined in `templates/html/management.tpl`.
+[API Gateway](serverless.yml) sends all requests to [one Lambda handler](main.go). Paths below are relative to the API base URL, including any stage prefix such as `/prod`.
 
-## Wish management
-The `/manage` page lets a user sign in and manage their categories and wishes. The `users` collection must contain an `uname` and a generated `pw` for each account, in addition to the existing `_id` and `name` fields. The login form still labels these fields “Username” and “Password”. For example:
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/manage` | Show the sign-in form or the signed-in user's management page. |
+| POST | `/manage` | Sign in, sign out, or submit a category or wish form. |
+| GET | `/wishes?uid=<user-id>` | Show active wishes grouped by category. |
+| GET | `/wishes/pdf?uid=<user-id>` | Download all active wishes, regardless of browser filters. |
 
-```json
-{
-  "_id": { "$oid": "..." },
-  "name": "Display name",
-  "uname": "manager",
-  "pw": "<bcrypt hash>"
-}
-```
+Both public routes take a single parameter, `uid`, the 24-character hexadecimal representation of the user's MongoDB ObjectId. A missing or malformed ID returns HTTP 400. An unknown user returns HTTP 404.
 
-The `pw` field must contain a bcrypt hash; plaintext passwords are not accepted. Generate a hash for each manually created account with Go:
+[Management actions](controllers/management.go) use the signed-in user's ID. [Public requests](controllers/wishes.go) filter by `uid` and `active: true`, then group wishes by `cat._id` so categories with the same name stay separate.
+
+## Configuration
+
+Set these environment variables on the Lambda function. The current [Serverless configuration](serverless.yml) and [deployment workflow](.github/workflows/ci.yml) leave them to the operator.
+
+| Variable | Purpose |
+| --- | --- |
+| `MONGODB_URI` | Connection string for the MongoDB instance accessible from Lambda. |
+| `DB_NAME` | Database containing the `users`, `categories`, and `wishes` collections. |
+
+### Create an account
+
+Provision accounts and reset passwords directly in MongoDB. Store a bcrypt hash in `pw`. The following Go snippet uses `golang.org/x/crypto/bcrypt` and `fmt`, with `password` supplied as a string of up to 72 bytes.
 
 ```go
-hash, err := bcrypt.GenerateFromPassword([]byte("your-generated-password"), bcrypt.DefaultCost)
+hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 if err != nil {
     panic(err)
 }
 fmt.Println(string(hash))
 ```
 
-Import `golang.org/x/crypto/bcrypt` and `fmt` when running this snippet, then store the printed hash in `pw`. Bcrypt accepts passwords up to 72 bytes. The application does not create or reset accounts. Use generated passwords and serve the management page over HTTPS. The login cookie is HTTP-only, expires after 12 hours, and is signed using that user's stored password hash. A successful login updates `last_login`. Creating, updating, or deleting a wish updates `last_wish_update`. Categories and wishes are scoped to the signed-in user's ID. A category cannot be deleted while wishes are still assigned to it.
+Replace the placeholder below with the printed hash before running this example in `mongosh`. MongoDB generates the `_id` used for the public URLs.
 
-## Public wishlist and PDF
+```javascript
+db.users.insertOne({
+  name: "Alex",
+  uname: "alex",
+  pw: "<bcrypt hash>",
+  is_recent_month_config: 1
+})
+```
 
-Both `GET /wishes?uid=<user-id>` and `GET /wishes/pdf?uid=<user-id>` use the existing user ID and include only active wishes. Category filters and sorting run in the browser. The PDF contains the full public list. No additional query parameters or database fields are required.
+- `name` appears on the public list and PDF. Use a distinct `uname` for each login.
+- `is_recent_month_config` sets the **New** badge window in months. Editing a wish or renaming its category preserves the wish timestamp (`ts`).
+- Wish changes update `last_wish_update`. Successful sign-ins update `last_login`.
 
-The management page uses JavaScript to open its editors and submits the existing POST forms. The New badge uses the stored wish timestamp (`ts`). Editing a wish or renaming its category now preserves that timestamp. Existing timestamps are left unchanged.
+Serve the management page over HTTPS. The session cookie is signed with the user's stored password hash, lasts 12 hours, and uses `HttpOnly`, `Secure`, and `SameSite=Strict`.
 
-## Tests
+## Development
 
-Run `go test ./...` and `go vet ./...`. To also exercise user isolation, category grouping and PDF responses, point `WISHY_TEST_MONGODB_URI` at a test MongoDB instance and run `go test ./controllers -count=1`. The integration test creates a uniquely named temporary database and drops it when done.
+Use Go 1.24 or later. Run the standard checks from the repository root.
+
+```sh
+go test ./...
+go vet ./...
+```
+
+To test user isolation, category grouping, and PDF responses against MongoDB, point `WISHY_TEST_MONGODB_URI` at a test instance. The integration test creates a temporary database and drops it when finished. It is skipped when the variable is unset.
+
+```sh
+WISHY_TEST_MONGODB_URI='mongodb://127.0.0.1:27017' go test ./controllers -run TestWishlistIsolation -count=1
+```
+
+The [HTML templates and CSS](templates/html) and [PDF fonts](models/wishes.go) are embedded in the Go binary. Rebuild after changing these resources.
+
+## Deployment
+
+[GitHub Actions](.github/workflows/ci.yml) runs the Go tests on every push. After a successful test run on `main`, it builds the Linux AMD64 Lambda executable and deploys the `prod` stage using the Serverless Framework.
+
+The deployment job reads `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `SERVERLESS_ACCESS_KEY` from GitHub Actions secrets. The default AWS region is `eu-west-1`.

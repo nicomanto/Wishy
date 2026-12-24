@@ -116,9 +116,7 @@ func getUserWishes(ctx context.Context, request events.APIGatewayProxyRequest, d
 		{"$match": bson.M{"uid": uidObjectId, "active": true}},
 		{"$sort": bson.D{{Key: "preference", Value: -1}, {Key: "name", Value: 1}}},
 		{"$group": bson.M{
-			// Keep distinct categories with identical names separate. Older entries
-			// without a category ID can still be grouped by name.
-			"_id": bson.M{"$ifNull": bson.A{"$cat._id", "$cat.name"}},
+			"_id": "$cat._id",
 			"cat": bson.M{"$first": "$cat.name"},
 			"wishes": bson.M{
 				"$push": bson.M{"name": "$name", "link": "$link", "preference": "$preference", "ts": "$ts"},

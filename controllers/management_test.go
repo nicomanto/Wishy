@@ -3,6 +3,7 @@ package controllers
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"wishy/models"
@@ -143,4 +144,12 @@ func TestGetUserWishesErrors(t *testing.T) {
 	response, err = getUserWishes(context.Background(), events.APIGatewayProxyRequest{QueryStringParameters: map[string]string{"uid": "aasdf"}}, nil)
 	r.Nil(response)
 	r.Equal("400", err.Error())
+}
+
+func TestManagerLengthLimitsMatchHTML(t *testing.T) {
+	_, err := categoryName(strings.Repeat("è", 100))
+	require.NoError(t, err)
+	_, err = categoryName(strings.Repeat("è", 99) + "🎁")
+	require.Error(t, err)
+	require.False(t, exceedsMaxLength(strings.Repeat("🎁", 100), 200))
 }

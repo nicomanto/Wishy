@@ -7,6 +7,8 @@ import (
 
 	"github.com/signintech/gopdf"
 	"go.mongodb.org/mongo-driver/bson/primitive"
+	"golang.org/x/image/font/gofont/gobold"
+	"golang.org/x/image/font/gofont/goregular"
 )
 
 type BaseWish struct {
@@ -57,7 +59,7 @@ func (p PreferenceType) String() string {
 }
 
 type WishByCategory struct {
-	Cat    string     `json:"cat" bson:"_id"`
+	Cat    string     `json:"cat" bson:"cat"`
 	Wishes []BaseWish `json:"wishes" bson:"wishes"`
 }
 
@@ -67,69 +69,154 @@ type UserWishes struct {
 	LastUpdate string           `json:"last_update" bson:"last_update"`
 }
 
-// GenerateWishlistPDF generates the PDF based on user wishes
-func (user UserWishes) GenerateWishlistPDF() ([]byte, error) {
-	pdf := gopdf.GoPdf{}
-	pdf.Start(gopdf.Config{PageSize: *gopdf.PageSizeA4})
-	pdf.AddPage()
-	// Load Font
-	err := pdf.AddTTFFont("Go-Italic", "./templates/fonts/Go-Italic.ttf")
-	if err != nil {
-		return nil, fmt.Errorf("failed to load font: %v", err)
-	}
-	// Define Page Constraints
-	const MaxY = 800 // Bottom margin for A4
-	// Title (Left-Aligned)
-	pdf.SetFont("Go-Italic", "", 18)
-	pdf.SetY(30)
-	pdf.Cell(nil, fmt.Sprintf("%s's Wishlist", user.Username))
-	// Extra Space
-	pdf.Br(30)
-	// Last Update (Left-Aligned, Smaller Font)
-	pdf.SetFont("Go-Italic", "", 10)
-	pdf.Cell(nil, fmt.Sprintf("Last update: %s", user.LastUpdate))
-	// Extra Space
-	pdf.Br(40)
-	// Wishlist Items
-	pdf.SetFont("Go-Italic", "", 12)
+func (user UserWishes) Count() int {
+	count := 0
 	for _, category := range user.Wishes {
-		// Check if there's space before adding a new category
-		if pdf.GetY() > MaxY {
-			pdf.AddPage()
-			pdf.SetY(50) // Reset position on new page
-		}
-		// Print category title
-		pdf.SetFont("Go-Italic", "B", 12)
-		pdf.Cell(nil, fmt.Sprintf("- %s:", category.Cat))
-		pdf.Br(20)
-		// Reset font for items
-		pdf.SetFont("Go-Italic", "", 12)
-		for _, wish := range category.Wishes {
-			// Check if there's space before adding a new wish
-			if pdf.GetY() > MaxY {
-				pdf.AddPage()
-				pdf.SetY(50) // Reset position on new page
-			}
-			// Print wish item
-			wishText := fmt.Sprintf("  • %s: %s", wish.Name, wish.Preference.String())
-			pdf.Cell(nil, wishText)
-			// Add clickable link
-			if wish.Link != "" {
-				pdf.SetTextColor(0, 0, 255)
-				linkX, linkY := pdf.GetX(), pdf.GetY()
-				pdf.Cell(nil, " (Click here)")
-				pdf.AddExternalLink(wish.Link, linkX, linkY, 60, 10)
-				pdf.SetTextColor(0, 0, 0)
-			}
-			pdf.Br(15) // Space between wishes
-		}
-		pdf.Br(20) // Space between categories
+		count += len(category.Wishes)
 	}
-	// Convert PDF to []byte
-	var buf bytes.Buffer
-	_, err = pdf.WriteTo(&buf)
+	return count
+}
+
+// GenerateWishlistPDF keeps each wish with its priority and optional link.
+func (user UserWishes) GenerateWishlistPDF() ([]byte, error) {
+	var doc gopdf.GoPdf
+	doc.Start(gopdf.Config{PageSize: *gopdf.PageSizeA4})
+	if err := doc.AddTTFFontData("Regular", goregular.TTF); err != nil {
+		return nil, err
+	}
+	if err := doc.AddTTFFontData("Bold", gobold.TTF); err != nil {
+		return nil, err
+	}
+
+	const (
+		left       = 40
+		right      = 555
+		bottom     = 800
+		priorityX  = 428
+		linkX      = 503
+		lineHeight = 15
+	)
+	y := float64(0)
+	text := func(x, y float64, value string) error {
+		doc.SetXY(x, y)
+		return doc.Text(value)
+	}
+	page := func() error {
+		doc.AddPage()
+		doc.SetStrokeColor(209, 224, 242)
+		doc.SetTextColor(25, 94, 186)
+		if err := doc.SetFont("Bold", "", 15); err != nil {
+			return err
+		}
+		if err := text(left, 40, "Wishy"); err != nil {
+			return err
+		}
+		if user.LastUpdate != "" {
+			if err := doc.SetFont("Regular", "", 10); err != nil {
+				return err
+			}
+			if err := text(451, 40, "Updated "+user.LastUpdate); err != nil {
+				return err
+			}
+		}
+		doc.Line(left, 53, right, 53)
+		y = 82
+		return nil
+	}
+	if err := page(); err != nil {
+		return nil, err
+	}
+	if err := doc.SetFont("Bold", "", 22); err != nil {
+		return nil, err
+	}
+	title, err := doc.SplitTextWithWordWrap(user.Username+"'s wishlist", right-left)
 	if err != nil {
-		return nil, fmt.Errorf("failed to write PDF: %v", err)
+		return nil, err
+	}
+	doc.SetTextColor(17, 41, 75)
+	for _, line := range title {
+		if err := text(left, y, line); err != nil {
+			return nil, err
+		}
+		y += 27
+	}
+	if user.Count() == 0 {
+		if err := doc.SetFont("Regular", "", 12); err != nil {
+			return nil, err
+		}
+		if err := text(left, y, "No wishes yet."); err != nil {
+			return nil, err
+		}
+	}
+	for _, category := range user.Wishes {
+		if err := doc.SetFont("Bold", "", 14); err != nil {
+			return nil, err
+		}
+		heading, err := doc.SplitTextWithWordWrap(category.Cat, right-left)
+		if err != nil {
+			return nil, err
+		}
+		for i, wish := range category.Wishes {
+			if err := doc.SetFont("Regular", "", 11); err != nil {
+				return nil, err
+			}
+			lines, err := doc.SplitTextWithWordWrap(wish.Name, priorityX-left-18)
+			if err != nil {
+				return nil, err
+			}
+
+			height := float64(len(lines)*lineHeight + 15)
+			if i == 0 {
+				height += float64(len(heading)*18 + 10)
+			}
+			newPage := y+height > bottom
+			if newPage {
+				if err := page(); err != nil {
+					return nil, err
+				}
+			}
+			if i == 0 || newPage {
+				if err := doc.SetFont("Bold", "", 14); err != nil {
+					return nil, err
+				}
+				doc.SetTextColor(25, 94, 186)
+				for _, line := range heading {
+					if err := text(left, y, line); err != nil {
+						return nil, err
+					}
+					y += 18
+				}
+				y += 10
+				if err := doc.SetFont("Regular", "", 11); err != nil {
+					return nil, err
+				}
+			}
+			doc.SetTextColor(65, 86, 114)
+			if err := text(priorityX, y, wish.Preference.String()); err != nil {
+				return nil, err
+			}
+			if wish.Link != "" {
+				doc.SetTextColor(25, 94, 186)
+				if err := text(linkX, y, "Open link"); err != nil {
+					return nil, err
+				}
+				doc.AddExternalLink(wish.Link, linkX, y-11, right-linkX, 15)
+			}
+			doc.SetTextColor(17, 41, 75)
+			for _, line := range lines {
+				if err := text(left, y, line); err != nil {
+					return nil, err
+				}
+				y += lineHeight
+			}
+			doc.Line(left, y-4, right, y-4)
+			y += 15
+		}
+		y += 10
+	}
+	var buf bytes.Buffer
+	if _, err := doc.WriteTo(&buf); err != nil {
+		return nil, fmt.Errorf("write wishlist PDF: %w", err)
 	}
 	return buf.Bytes(), nil
 }

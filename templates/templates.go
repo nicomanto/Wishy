@@ -1,7 +1,10 @@
 package templates
 
 import (
+	"embed"
 	"html/template"
+	"net/url"
+	"strings"
 	"sync"
 )
 
@@ -13,38 +16,46 @@ const (
 	ManagementHtmlTemplateType HtmlTemplateType = "management"
 )
 
+//go:embed html/*
+var files embed.FS
+
 var once sync.Once
 var HtmlTpls map[HtmlTemplateType]*template.Template
 
 func InitHtmlTpls() map[HtmlTemplateType]*template.Template {
-	var err error
 	once.Do(func() {
-		HtmlTpls, err = loadHtmlTpls()
-		if err != nil {
-			panic(err)
+		funcs := template.FuncMap{"host": linkHost, "icon": categoryIcon}
+		HtmlTpls = make(map[HtmlTemplateType]*template.Template)
+		for kind, name := range map[HtmlTemplateType]string{
+			WishListHtmlTemplateType:   "wishList.tpl",
+			ErrorPageHtmlTemplateType:  "errorPage.tpl",
+			ManagementHtmlTemplateType: "management.tpl",
+		} {
+			HtmlTpls[kind] = template.Must(template.New(name).Funcs(funcs).ParseFS(files, "html/"+name, "html/shared.tpl", "html/style.css"))
 		}
 	})
 	return HtmlTpls
 }
 
-func loadHtmlTpls() (map[HtmlTemplateType]*template.Template, error) {
-	tpls := map[HtmlTemplateType]*template.Template{}
-	// wishlist
-	if t, e := template.New("wishList.tpl").ParseFiles("./templates/html/wishList.tpl"); e != nil {
-		return nil, e
-	} else {
-		tpls[WishListHtmlTemplateType] = t
+func linkHost(link string) string {
+	u, err := url.Parse(link)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+		return ""
 	}
-	// error page
-	if t, e := template.New("errorPage.tpl").ParseFiles("./templates/html/errorPage.tpl"); e != nil {
-		return nil, e
-	} else {
-		tpls[ErrorPageHtmlTemplateType] = t
+	return strings.TrimPrefix(u.Hostname(), "www.")
+}
+
+func categoryIcon(name string) string {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "audio", "music", "musica":
+		return "audio"
+	case "books", "libri", "lettura":
+		return "book"
+	case "coffee", "caffè", "cucina", "kitchen":
+		return "coffee"
+	case "photography", "foto", "fotografia":
+		return "camera"
+	default:
+		return "folder"
 	}
-	if t, e := template.New("management.tpl").ParseFiles("./templates/html/management.tpl"); e != nil {
-		return nil, e
-	} else {
-		tpls[ManagementHtmlTemplateType] = t
-	}
-	return tpls, nil
 }

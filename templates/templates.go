@@ -55,6 +55,13 @@ func categoryIcon(name string) string {
 		return "coffee"
 	case "photography", "foto", "fotografia":
 		return "camera"
+	case "tech", "technology", "tecnologia", "tecnologie", "elettronica", "electronics",
+		"informatica", "hardware", "pc", "computer", "gadget", "accessori tech", "tech accessories":
+		return "tech"
+	case "nerd", "geek", "gaming", "games", "videogames", "video games", "videogiochi", "giochi",
+		"console", "retrogaming", "retro gaming", "nintendo", "playstation", "xbox",
+		"nerd stuff", "cose da nerd", "roba da nerd", "gadget nerd", "manga", "anime", "fumetti", "comics":
+		return "alien"
 	default:
 		return "folder"
 	}

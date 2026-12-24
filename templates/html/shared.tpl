@@ -14,6 +14,9 @@
     <path id="icon-book" d="M12 6Q8 3 2 5v15q5-2 10 1 5-3 10-1V5q-6-2-10 1v15"/>
     <path id="icon-coffee" d="M3 8h14v5a7 7 0 0 1-14 0zM17 9h2a3 3 0 0 1 0 6h-2M6 3v2m4-2v2m4-2v2"/>
     <path id="icon-camera" d="M3 6h4l2-3h6l2 3h4q1 0 1 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 1-2M16 13a4 4 0 1 0-8 0 4 4 0 0 0 8 0"/>
+    <path id="icon-tech" d="M7 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM9 9h6v6H9zM8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3M19 8h3m-3 4h3m-3 4h3"/>
+    <path id="icon-alien" fill="currentColor" stroke="none" fill-rule="evenodd"
+          d="M6 3h2v2H6zM16 3h2v2h-2zM8 5h2v2H8zM14 5h2v2h-2zM6 7h12v2h2v2h2v6h-2v-2h-2v4h2v2h-4v-4H8v4H4v-2h2v-4H4v2H2v-6h2V9h2zM6 11h4v2H6zM14 11h4v2h-4z"/>
     <path id="icon-star" d="m12 2 3.1 6.4 7 1-5.1 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5.1-5 7-1z"/>
     <path id="icon-out" d="M5 19 19 5M6 5h13v13"/>
     <path id="icon-sort" d="M8 20V4m-4 4 4-4 4 4m4-4v16m-4-4 4 4 4-4"/>

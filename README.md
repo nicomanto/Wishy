@@ -61,7 +61,7 @@ db.users.insertOne({
 - `is_recent_month_config` sets the **New** badge window in months. Editing a wish or renaming its category preserves the wish timestamp (`ts`).
 - Wish changes update `last_wish_update`. Successful sign-ins update `last_login`.
 
-Serve the management page over HTTPS. The session cookie is signed with the user's stored password hash, lasts 12 hours, and uses `HttpOnly`, `Secure`, and `SameSite=Strict`.
+Serve the management page over HTTPS. Authentication uses secure, HTTP-only session cookies with a 12-hour expiration.
 
 ## Development
 

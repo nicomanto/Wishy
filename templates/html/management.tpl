@@ -1,141 +1,197 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {{template "head"}}
     <title>Wish Management · Wishy</title>
-    <style>
-        :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; background: #0f172a; color: #f1f5f9; }
-        * { box-sizing: border-box; }
-        body { margin: 0; padding: 32px 16px; }
-        main { max-width: 1440px; margin: auto; }
-        h1, h2 { margin-top: 0; }
-        h1 { color: #c7d2fe; }
-        h2 { font-size: 1.2rem; }
-        .management { display: grid; grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.6fr); gap: 20px; align-items: start; }
-        section { min-width: 0; margin: 20px 0; padding: 24px; border: 1px solid #334155; border-radius: 16px; background: #1e293b; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
-        .item { padding: 16px 0; border-top: 1px solid #334155; }
-        label { display: block; margin: 12px 0 6px; color: #cbd5e1; }
-        input, select, button { width: 100%; padding: 10px 12px; border: 1px solid #475569; border-radius: 8px; background: #0f172a; color: #f1f5f9; font: inherit; }
-        input[type=checkbox] { width: auto; margin-right: 8px; }
-        button { margin-top: 12px; border: 0; background: #818cf8; color: #0f172a; font-weight: 700; cursor: pointer; }
-        button.danger { background: #fb7185; }
-        .inline { display: inline; }
-        .inline button { width: auto; }
-        .error { padding: 12px; border-radius: 8px; background: #7f1d1d; }
-        .muted { color: #94a3b8; }
-        a { color: #a5b4fc; }
-        @media (max-width: 800px) { .management { grid-template-columns: 1fr; gap: 0; } }
-        @media (max-width: 600px) { body { padding: 16px 10px; } section { padding: 18px; } }
-    </style>
 </head>
 <body>
-<main>
-    {{if .Authenticated}}
-    <h1>Wish Management</h1>
-    <p class="muted">Signed in as {{.User.Username}}.</p>
-    <form class="inline" method="post" action="{{.Path}}">
-        <input type="hidden" name="action" value="logout">
-        <button type="submit">Sign out</button>
-    </form>
-    {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
-
-    <div class="management">
-    <section>
-        <h2>Categories</h2>
-        <form method="post" action="{{$.Path}}">
-            <input type="hidden" name="action" value="category_create">
-            <label for="new-category">New category</label>
-            <input id="new-category" name="name" required maxlength="100">
-            <button type="submit">Create category</button>
-        </form>
-        {{range .Categories}}
-        <div class="item">
-            <form class="grid" method="post" action="{{$.Path}}">
-                <input type="hidden" name="action" value="category_update">
-                <input type="hidden" name="category_id" value="{{.ID.Hex}}">
-                <label>Category name<input name="name" value="{{.Name}}" required maxlength="100"></label>
-                <button type="submit">Save</button>
-            </form>
-            <form method="post" action="{{$.Path}}">
-                <input type="hidden" name="action" value="category_delete">
-                <input type="hidden" name="category_id" value="{{.ID.Hex}}">
-                <button class="danger" type="submit">Delete category</button>
-            </form>
-        </div>
-        {{else}}<p class="muted">No categories yet.</p>{{end}}
-    </section>
-
-    <section>
-        <h2>Wishes</h2>
-        <form method="post" action="{{$.Path}}">
-            <input type="hidden" name="action" value="wish_create">
-            <div class="grid">
-                <label>Name<input name="name" required maxlength="200"></label>
-                <label>Link<input name="link" type="url" maxlength="2048"></label>
-                <label>Category
-                    <select name="category_id" required>
-                        {{range .Categories}}<option value="{{.ID.Hex}}">{{.Name}}</option>{{end}}
-                    </select>
-                </label>
-                <label>Preference
-                    <select name="preference">
-                        <option value="1">Low</option><option value="2" selected>Medium</option><option value="3">High</option>
-                    </select>
-                </label>
-            </div>
-            <label><input type="checkbox" name="active" checked> Active</label>
-            <button type="submit">Create wish</button>
-        </form>
-        {{range .Wishes}}
-        {{$wish := .}}
-        <div class="item">
-            <form method="post" action="{{$.Path}}">
-                <input type="hidden" name="action" value="wish_update">
-                <input type="hidden" name="wish_id" value="{{.ID.Hex}}">
-                <div class="grid">
-                    <label>Name<input name="name" value="{{.Name}}" required maxlength="200"></label>
-                    <label>Link<input name="link" type="url" value="{{.Link}}" maxlength="2048"></label>
-                    <label>Category
-                        <select name="category_id" required>
-                            {{range $.Categories}}<option value="{{.ID.Hex}}" {{if eq .ID $wish.Category.ID}}selected{{end}}>{{.Name}}</option>{{end}}
-                        </select>
-                    </label>
-                    <label>Preference
-                        <select name="preference">
-                            <option value="1" {{if eq .Preference 1}}selected{{end}}>Low</option>
-                            <option value="2" {{if eq .Preference 2}}selected{{end}}>Medium</option>
-                            <option value="3" {{if eq .Preference 3}}selected{{end}}>High</option>
-                        </select>
-                    </label>
-                </div>
-                <label><input type="checkbox" name="active" {{if .Active}}checked{{end}}> Active</label>
-                <button type="submit">Save wish</button>
-            </form>
-            <form method="post" action="{{$.Path}}">
-                <input type="hidden" name="action" value="wish_delete">
-                <input type="hidden" name="wish_id" value="{{.ID.Hex}}">
-                <button class="danger" type="submit">Delete wish</button>
-            </form>
-        </div>
-        {{else}}<p class="muted">No wishes yet.</p>{{end}}
-    </section>
-    </div>
-    {{else}}
-    <section>
+{{if not .Authenticated}}
+<main class="center">
+    {{template "brand"}}
+    <section class="panel">
         <h1>Sign in to Wishy</h1>
-        {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+        {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
         <form method="post" action="{{.Path}}">
             <input type="hidden" name="action" value="login">
-            <label for="username">Username</label>
-            <input id="username" name="username" autocomplete="username" required>
-            <label for="password">Password</label>
-            <input id="password" name="password" type="password" autocomplete="current-password" required>
-            <button type="submit">Sign in</button>
+            <label>Username<input name="username" autocomplete="username" required></label>
+            <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+            <button type="submit" class="primary">Sign in</button>
         </form>
     </section>
-    {{end}}
 </main>
+{{else}}
+<header>
+    {{template "brand"}}
+    <nav>
+        <a class="button" href="wishes?uid={{.User.ID.Hex}}" target="_blank" rel="noopener">{{template "icon" "eye"}}View list</a>
+        <form method="post" action="{{.Path}}">
+            <button class="quiet" name="action" value="logout">Sign out</button>
+        </form>
+    </nav>
+</header>
+<main>
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <noscript><p class="error">Enable JavaScript to edit your wishlist.</p></noscript>
+    <div class="management">
+        <div>
+            <h1>My wishlist</h1>
+            <p>{{.User.Username}} · {{.PublicCount}} public · {{len .Wishes}} total</p>
+        </div>
+        {{if .Categories}}
+        <button class="primary" data-editor="wish">{{template "icon" "plus"}}Add wish</button>
+        {{end}}
+        <button class="primary" data-editor="category" {{if .Categories}}hidden{{end}}>{{template "icon" "plus"}}Add category</button>
+    </div>
+
+    {{$groups := .Groups}}
+    <div class="toolbar">
+        <div class="filters" role="group" aria-label="Filter by category">
+            <button data-filter="all" aria-pressed="true">{{template "icon" "grid"}}All wishes</button>
+            <button data-filter="categories" aria-pressed="false">{{template "icon" "folder"}}Categories</button>
+            {{range $groups}}
+            {{if .Wishes}}<button data-filter="{{.ID.Hex}}" aria-pressed="false">{{template "icon" (icon .Name)}}{{.Name}}</button>{{end}}
+            {{end}}
+        </div>
+        {{template "sort"}}
+    </div>
+
+    {{range $group := $groups}}
+    {{if .Wishes}}
+    <section data-group="{{.ID.Hex}}">
+        <h2><span>{{.Name}}</span><small>{{len .Wishes}}</small></h2>
+        <ul class="list wishes">
+            {{range .Wishes}}
+            <li class="row" data-name="{{.Name}}" data-priority="{{printf "%d" .Preference}}" data-recent="{{.Ts.Unix}}">
+                <div class="tile">{{template "icon" (icon $group.Name)}}</div>
+                <div class="name">
+                    {{.Name}}{{if not .Active}}<span class="tag hidden">Hidden</span>{{end}}
+                    {{with host .Link}}<small>{{.}}</small>{{end}}
+                </div>
+                {{template "stars" .Preference}}
+                <button class="edit" aria-label="Edit {{.Name}}" data-editor="wish" data-id="{{.ID.Hex}}"
+                    data-link="{{.Link}}" data-active="{{.Active}}" data-category="{{.Category.ID.Hex}}">
+                    {{template "icon" "manage"}}
+                </button>
+            </li>
+            {{end}}
+        </ul>
+    </section>
+    {{end}}
+    {{end}}
+    {{if not .Wishes}}
+    <p class="empty" data-group="empty">{{if .Categories}}Add your first wish.{{else}}Create a category to start your wishlist.{{end}}</p>
+    {{end}}
+
+    <section data-group="categories" hidden>
+        <h2>Categories <small>{{len .Categories}}</small></h2>
+        {{if .Categories}}
+        <ul class="list">
+            {{range $i, $category := .Categories}}
+            {{$count := len (index $groups $i).Wishes}}
+            <li class="row" data-name="{{.Name}}">
+                <div class="tile">{{template "icon" (icon .Name)}}</div>
+                <div class="name">{{.Name}}<small>{{$count}} {{if eq $count 1}}wish{{else}}wishes{{end}}</small></div>
+                <button class="edit" aria-label="Edit {{.Name}}" data-editor="category" data-id="{{.ID.Hex}}" data-count="{{$count}}">
+                    {{template "icon" "manage"}}
+                </button>
+            </li>
+            {{end}}
+        </ul>
+        {{else}}
+        <p class="empty">Create a category to start your wishlist.</p>
+        {{end}}
+    </section>
+</main>
+
+<dialog id="editor" aria-labelledby="modal-title">
+    <form method="post" action="{{.Path}}">
+        <div class="toolbar">
+            <h2 id="modal-title"></h2>
+            <button class="edit" type="button" aria-label="Close" onclick="this.closest('dialog').close()">✕</button>
+        </div>
+        <input type="hidden" name="action">
+        <input type="hidden" id="item-id">
+        <label>Name<input name="name" required pattern=".*\S.*" autofocus></label>
+        <label class="wish-only">Link (optional)
+            <input name="link" type="url" pattern="[Hh][Tt][Tt][Pp][Ss]?://.+" maxlength="2048" placeholder="https://">
+        </label>
+        <div class="fields wish-only">
+            <label>Category
+                <select name="category_id" required>
+                    {{range .Categories}}<option value="{{.ID.Hex}}">{{.Name}}</option>{{end}}
+                </select>
+            </label>
+            <label>Priority
+                <select name="preference">
+                    <option value="1">Low</option>
+                    <option value="2" selected>Medium</option>
+                    <option value="3">High</option>
+                </select>
+            </label>
+        </div>
+        <label class="switch wish-only"><input type="checkbox" name="active" checked>Show on public wishlist</label>
+        <p id="in-use" hidden>Move all wishes out of this category before deleting it.</p>
+        <div class="actions">
+            <button type="submit" class="primary save">Save changes</button>
+            <button type="button" class="danger">Delete</button>
+        </div>
+    </form>
+</dialog>
+{{template "filters"}}
+<script>
+    const addWish = document.querySelector('.management [data-editor="wish"]');
+    const addCategory = document.querySelector('.management [data-editor="category"]');
+    for (const button of filters) {
+        button.addEventListener('click', () => {
+            const categories = button.dataset.filter === 'categories';
+            if (addWish) addWish.hidden = categories;
+            addCategory.hidden = addWish && !categories;
+        });
+    }
+
+    const editor = document.getElementById('editor');
+    const form = editor.querySelector('form');
+    const fields = form.elements;
+    const remove = editor.querySelector('.danger');
+    for (const button of document.querySelectorAll('[data-editor]')) {
+        button.addEventListener('click', () => {
+            form.reset();
+            const {editor: kind, id, count, link, active, category} = button.dataset;
+            const wish = kind === 'wish';
+            const row = button.closest('.row');
+            const title = (id ? 'Edit ' : 'Add ') + kind;
+            document.getElementById('modal-title').textContent = title;
+            fields.action.value = kind + (id ? '_update' : '_create');
+            const itemID = document.getElementById('item-id');
+            itemID.name = kind + '_id';
+            itemID.value = id || '';
+            itemID.disabled = !id;
+            fields.name.maxLength = wish ? 200 : 100;
+            fields.name.value = row?.dataset.name || '';
+            for (const area of form.querySelectorAll('.wish-only')) {
+                area.hidden = !wish;
+                for (const input of area.querySelectorAll('input,select')) input.disabled = !wish;
+            }
+            if (wish) {
+                const selected = document.querySelector('[data-filter][aria-pressed=true]').dataset.filter;
+                const categorySelect = form.querySelector('select[name="category_id"]');
+                if (id || selected !== 'all') categorySelect.value = category || selected;
+                fields.link.value = link || '';
+                fields.preference.value = row?.dataset.priority || '2';
+                fields.active.checked = !id || active === 'true';
+            }
+            document.getElementById('in-use').hidden = !(Number(count) > 0);
+            remove.hidden = !id || Number(count) > 0;
+            remove.onclick = () => {
+                if (!confirm('Delete “' + row.dataset.name + '”?')) return;
+                fields.action.value = kind + '_delete';
+                form.submit();
+            };
+            editor.querySelector('.save').textContent = id ? 'Save changes' : title;
+            editor.showModal();
+        });
+    }
+</script>
+{{end}}
 </body>
 </html>

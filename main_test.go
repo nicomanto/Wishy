@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"strings"
 	"testing"
@@ -105,4 +106,20 @@ func TestSetRecent(t *testing.T) {
 	wish.Ts = time.Now().AddDate(0, -4, 0)
 	wish.SetRecent(3)
 	r.False(wish.IsRecent)
+}
+
+func TestWishlistPDFPaginatesLongNames(t *testing.T) {
+	category := models.WishByCategory{Cat: strings.Repeat("è", 100)}
+	for i := 0; i < 12; i++ {
+		category.Wishes = append(category.Wishes, models.BaseWish{
+			Name:       strings.Repeat("M", 200),
+			Link:       "https://example.org/item",
+			Preference: models.High,
+		})
+	}
+	list := models.UserWishes{Username: "Nicolò", Wishes: []models.WishByCategory{category}}
+	pdf, err := list.GenerateWishlistPDF()
+	require.NoError(t, err)
+	require.Greater(t, bytes.Count(pdf, []byte("/Type /Page\n")), 1)
+	require.Equal(t, len(category.Wishes), bytes.Count(pdf, []byte("https://example.org/item")))
 }

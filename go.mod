@@ -9,6 +9,7 @@ require (
 	github.com/stretchr/testify v1.7.2
 	go.mongodb.org/mongo-driver v1.13.1
 	golang.org/x/crypto v0.45.0
+	golang.org/x/image v0.27.0
 )
 
 require (

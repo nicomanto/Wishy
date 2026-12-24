@@ -45,3 +45,13 @@ fmt.Println(string(hash))
 ```
 
 Import `golang.org/x/crypto/bcrypt` and `fmt` when running this snippet, then store the printed hash in `pw`. Bcrypt accepts passwords up to 72 bytes. The application does not create or reset accounts. Use generated passwords and serve the management page over HTTPS. The login cookie is HTTP-only, expires after 12 hours, and is signed using that user's stored password hash. A successful login updates `last_login`. Creating, updating, or deleting a wish updates `last_wish_update`. Categories and wishes are scoped to the signed-in user's ID. A category cannot be deleted while wishes are still assigned to it.
+
+## Public wishlist and PDF
+
+Both `GET /wishes?uid=<user-id>` and `GET /wishes/pdf?uid=<user-id>` use the existing user ID and include only active wishes. Category filters and sorting run in the browser. The PDF contains the full public list. No additional query parameters or database fields are required.
+
+The management page uses JavaScript to open its editors and submits the existing POST forms. The New badge uses the stored wish timestamp (`ts`). Editing a wish or renaming its category now preserves that timestamp. Existing timestamps are left unchanged.
+
+## Tests
+
+Run `go test ./...` and `go vet ./...`. To also exercise user isolation, category grouping and PDF responses, point `WISHY_TEST_MONGODB_URI` at a test MongoDB instance and run `go test ./controllers -count=1`. The integration test creates a uniquely named temporary database and drops it when done.

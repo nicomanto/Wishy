@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
 	"wishy/models"
 	"wishy/templates"
 
@@ -36,6 +37,41 @@ type managerPageData struct {
 	Wishes        []models.Wish
 	Error         string
 	Path          string
+}
+
+type managerGroup struct {
+	models.BaseCategory
+	Wishes []models.Wish
+}
+
+// Keep empty categories editable and allow wishes with a missing category to be reassigned.
+func (page managerPageData) Groups() []managerGroup {
+	groups := make([]managerGroup, 0, len(page.Categories))
+	indexes := make(map[primitive.ObjectID]int)
+	for _, cat := range page.Categories {
+		indexes[cat.ID] = len(groups)
+		groups = append(groups, managerGroup{BaseCategory: cat.BaseCategory})
+	}
+	for _, wish := range page.Wishes {
+		i, ok := indexes[wish.Category.ID]
+		if !ok {
+			i = len(groups)
+			indexes[wish.Category.ID] = i
+			groups = append(groups, managerGroup{BaseCategory: wish.Category})
+		}
+		groups[i].Wishes = append(groups[i].Wishes, wish)
+	}
+	return groups
+}
+
+func (page managerPageData) PublicCount() int {
+	count := 0
+	for _, wish := range page.Wishes {
+		if wish.Active {
+			count++
+		}
+	}
+	return count
 }
 
 type managementHTTPError struct {
@@ -212,8 +248,7 @@ func updateCategory(ctx context.Context, form url.Values, user models.User, db *
 	if result.MatchedCount == 0 {
 		return managerError(404, "category not found", nil)
 	}
-	now := time.Now()
-	wishResult, err := db.Collection(models.Wish{}.DBCollectionName()).UpdateMany(ctx, bson.M{"uid": user.ID, "cat._id": id}, bson.M{"$set": bson.M{"cat.name": name, "ts": now}})
+	wishResult, err := db.Collection(models.Wish{}.DBCollectionName()).UpdateMany(ctx, bson.M{"uid": user.ID, "cat._id": id}, bson.M{"$set": bson.M{"cat.name": name}})
 	if err != nil {
 		return managerError(500, "update category in wishes", err)
 	}
@@ -262,7 +297,7 @@ func createWish(ctx context.Context, form url.Values, user models.User, db *mong
 	return updateUserWishTimestamp(ctx, user, db)
 }
 
-// updateWish replaces the editable fields and refreshes the wish and user timestamps.
+// updateWish keeps ts as the original creation date for the public New badge.
 func updateWish(ctx context.Context, form url.Values, user models.User, db *mongo.Database) error {
 	id, err := objectIDField(form.Get("wish_id"), "wish")
 	if err != nil {
@@ -273,9 +308,8 @@ func updateWish(ctx context.Context, form url.Values, user models.User, db *mong
 		return err
 	}
 	wish.Active = form.Get("active") == "on"
-	wish.Ts = time.Now()
 	result, err := db.Collection(wish.DBCollectionName()).UpdateOne(ctx, bson.M{"_id": id, "uid": user.ID}, bson.M{"$set": bson.M{
-		"name": wish.Name, "link": wish.Link, "preference": wish.Preference, "cat": wish.Category, "active": wish.Active, "ts": wish.Ts,
+		"name": wish.Name, "link": wish.Link, "preference": wish.Preference, "cat": wish.Category, "active": wish.Active,
 	}})
 	if err != nil {
 		return managerError(500, "update wish", err)
@@ -302,9 +336,20 @@ func deleteWish(ctx context.Context, form url.Values, user models.User, db *mong
 	return updateUserWishTimestamp(ctx, user, db)
 }
 
+// HTML maxlength counts UTF-16 code units, whereas len(string) counts bytes.
+func exceedsMaxLength(value string, limit int) bool {
+	for _, r := range value {
+		limit -= utf16.RuneLen(r)
+		if limit < 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func categoryName(value string) (string, error) {
 	name := strings.TrimSpace(value)
-	if name == "" || len(name) > 100 {
+	if name == "" || exceedsMaxLength(name, 100) {
 		return "", managerError(400, "category name must be between 1 and 100 characters", nil)
 	}
 	return name, nil
@@ -312,11 +357,11 @@ func categoryName(value string) (string, error) {
 
 func wishFromForm(ctx context.Context, form url.Values, user models.User, db *mongo.Database) (models.Wish, error) {
 	name := strings.TrimSpace(form.Get("name"))
-	if name == "" || len(name) > 200 {
+	if name == "" || exceedsMaxLength(name, 200) {
 		return models.Wish{}, managerError(400, "wish name must be between 1 and 200 characters", nil)
 	}
 	link := strings.TrimSpace(form.Get("link"))
-	if len(link) > 2048 {
+	if exceedsMaxLength(link, 2048) {
 		return models.Wish{}, managerError(400, "link is too long", nil)
 	}
 	if link != "" {

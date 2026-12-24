@@ -2,6 +2,7 @@ package common
 
 import (
 	"encoding/json"
+	"mime"
 
 	"github.com/aws/aws-lambda-go/events"
 )
@@ -21,21 +22,22 @@ func JSONResponse(m interface{}) (*events.APIGatewayProxyResponse, error) {
 func HTMLResponse(body string) (*events.APIGatewayProxyResponse, error) {
 	return &events.APIGatewayProxyResponse{
 		StatusCode: 200,
-		Headers:    map[string]string{"Content-Type": "text/html"},
+		Headers:    map[string]string{"Content-Type": "text/html; charset=utf-8"},
 		Body:       body,
 	}, nil
 }
 
 func PDFResponse(body, filename string, forceDownload bool) (*events.APIGatewayProxyResponse, error) {
-	headers := map[string]string{"Content-Type": "application/pdf"}
+	disposition := "inline"
 	if forceDownload {
-		headers["Content-Disposition"] = "attachment; filename=" + filename
-	} else {
-		headers["Content-Disposition"] = "inline; filename=" + filename
+		disposition = "attachment"
 	}
 	return &events.APIGatewayProxyResponse{
-		StatusCode:      200,
-		Headers:         headers,
+		StatusCode: 200,
+		Headers: map[string]string{
+			"Content-Type":        "application/pdf",
+			"Content-Disposition": mime.FormatMediaType(disposition, map[string]string{"filename": filename}),
+		},
 		Body:            body,
 		IsBase64Encoded: true,
 	}, nil
